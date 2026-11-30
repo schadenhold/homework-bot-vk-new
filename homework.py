@@ -56,12 +56,27 @@ def send_message(vk, message):
 
 
 def get_api_answer(timestamp):
-    homework_status = requests.get(ENDPOINT, headers=HEADERS, params=timestamp)
-    pprint(homework_status.json())
+    """Запрашивает актуальный статус домашней работы."""
+
+    try:
+        homework_status = requests.get(
+            ENDPOINT,
+            headers=HEADERS,
+            params=timestamp
+        )
+        response = homework_status.json()
+        return response
+    except requests.RequestException as error:
+        raise Exception(f'Ошибка при запросе к {ENDPOINT}')
+    except response.status_code != 200:
+        raise Exception(
+            f'{ENDPOINT} код {response.status_code}:'
+            f'{response.text}'
+        )
 
 
 def check_response(response):
-    ...
+    
 
 
 def parse_status(homework):
@@ -90,13 +105,17 @@ def main():
 
     while True:
         try:
-
+            answer = get_api_answer(timestamp)
             ...
 
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
-            ...
-        ...
+            logging.error('Сбой в работе программы: {error}')
+            time.sleep(RETRY_PERIOD)
+            continue
+
+        timestamp = answer.get('current_date', timestamp)
+        time.sleep(RETRY_PERIOD)
 
 
 if __name__ == '__main__':
