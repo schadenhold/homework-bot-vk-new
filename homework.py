@@ -9,6 +9,7 @@ import sys
 import vk_api
 
 from dotenv import load_dotenv
+from pprint import pprint
 
 load_dotenv()
 
@@ -51,11 +52,12 @@ def check_tokens():
 
 
 def send_message(vk, message):
-    
+    ...
 
 
 def get_api_answer(timestamp):
-    ...
+    homework_status = requests.get(ENDPOINT, headers=HEADERS, params=timestamp)
+    pprint(homework_status.json())
 
 
 def check_response(response):
