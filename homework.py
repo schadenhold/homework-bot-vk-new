@@ -11,12 +11,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-REQUIRED_ENV_VARS = (
-    'PRACTICUM_TOKEN',
-    'VK_TOKEN',
-    'VK_USER_ID',
-)
-
 PRACTICUM_TOKEN = os.getenv('PRACTICUM_TOKEN')
 VK_TOKEN = os.getenv('VK_TOKEN')
 VK_USER_ID = os.getenv('VK_USER_ID')
@@ -40,7 +34,12 @@ def check_tokens():
     Возвращает True, если все переменные заданы,
     иначе логирует отсутствующие и возвращает False.
     """
-    missing_token = [name for name in REQUIRED_ENV_VARS if not os.getenv(name)]
+    tokens = {
+        'PRACTICUM_TOKEN': PRACTICUM_TOKEN,
+        'VK_TOKEN': VK_TOKEN,
+        'VK_USER_ID': VK_USER_ID,
+    }
+    missing_token = [name for name, value in tokens.items() if not value]
     if missing_token:
         logging.critical(
             'Отсутствуют обязательные переменные окружения: %s',
@@ -58,6 +57,7 @@ def send_message(vk, message):
             message=message,
             random_id=random.randint(0, 100000),
         )
+        logging.debug('Сообщение отправление в VK: %s', message)
     except Exception as error:
         logging.error('Не удалось отправить сообщение в VK: %s', error)
         raise
@@ -138,6 +138,14 @@ def check_response(response):
 
 def parse_status(homework):
     """Извлекает информацию о статусе из ответа API."""
+    for key in ('homework_name', 'status'):
+        if key not in homework:
+            logging.error(
+                'В работе отсутствует ключ "%s". Элемент: %r',
+                key, homework,
+            )
+            raise KeyError(f'В работе отсутствует ключ "{key}".')
+
     homework_name = homework['homework_name']
     status = homework['status']
 
