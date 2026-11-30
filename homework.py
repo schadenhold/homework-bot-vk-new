@@ -1,13 +1,13 @@
 import logging
 import os
 import random
-import requests
 import sys
-import vk_api
-
-from dotenv import load_dotenv
+import time
 from http import HTTPStatus
-from pprint import pprint
+
+import requests
+import vk_api
+from dotenv import load_dotenv
 
 load_dotenv()
 
@@ -43,8 +43,8 @@ def check_tokens():
     missing_token = [name for name in REQUIRED_ENV_VARS if not os.getenv(name)]
     if missing_token:
         logging.critical(
-            'Отсутствуют обязательные переменные окружения: %s'
-            .join(missing_token),
+            'Отсутствуют обязательные переменные окружения: %s',
+            ', '.join(missing_token),
         )
         return False
     return True
@@ -56,7 +56,7 @@ def send_message(vk, message):
         vk.messages.send(
             user_id=int(VK_USER_ID),
             message=message,
-            random_id=random.randint(0, 100000)
+            random_id=random.randint(0, 100000),
         )
     except Exception as error:
         logging.error('Не удалось отправить сообщение в VK: %s', error)
@@ -65,35 +65,39 @@ def send_message(vk, message):
 
 def get_api_answer(timestamp):
     """Запрашивает актуальный статус домашней работы."""
-
+    params = {'from_date': timestamp}
     try:
-        homework_status = requests.get(
+        response = requests.get(
             ENDPOINT,
             headers=HEADERS,
-            params=timestamp,
+            params=params,
             timeout=REQUEST_TIMEOUT
         )
-        response = homework_status.json()
-    except requests.RequestException:
-        raise Exception(f'Ошибка при запросе к {ENDPOINT}')
+    except requests.RequestException as error:
+        raise Exception(f'Ошибка при запросе к {ENDPOINT}: {error}') from error
 
-    if response.status_code == HTTPStatus.BAD_REQUEST
+    if response.status_code == HTTPStatus.BAD_REQUEST:
         raise Exception(
             f'Ошибка 400: Неверный параметр запроса (from_date).'
             f'Ответ API: {response.text}'
         )
-    elif response.status_code == HTTPStatus.UNAUTHORIZED
+    if response.status_code == HTTPStatus.UNAUTHORIZED:
         raise Exception(
             f'Ошибка 401: Неверный PRACTICUM_TOKEN'
             f'Ответ API: {response.text}'
         )
-    elif response.status_code != 200:
+    if response.status_code != HTTPStatus.OK:
         raise Exception(
             f'Ошибка. Код {response.status_code}:'
             f'Ответ API: {response.text}'
         )
-    else:
-        return response
+
+    try:
+        return response.json()
+    except ValueError as error:
+        raise Exception(
+            f'Ответ API не является JSON: {response.text}'
+        ) from error
 
 
 def check_response(response):
@@ -102,13 +106,11 @@ def check_response(response):
         raise TypeError('Ответ не является словарём.')
     elif 'homeworks' not in response:
         raise KeyError('В ответе отсутствует ключ "homeworks".')
-    
-    homework = response['homeworks']
 
-    if not isinstance(homework, list):
+    homeworks = response['homeworks']
+    if not isinstance(homeworks, list):
         raise TypeError('Значение ключа "homeworks" должно быть списком.')
-    
-    return homework
+    return homeworks
 
 
 def parse_status(homework):
@@ -121,7 +123,6 @@ def parse_status(homework):
 
 def main():
     """Основная логика работы бота."""
-
     logging.basicConfig(
         level=logging.DEBUG,
         format='%(asctime)s - %(levelname)s - %(message)s',
@@ -130,17 +131,22 @@ def main():
     if not check_tokens():
         sys.exit('Программа остановлена: не заданы переменные окружения.')
 
-    # Создаем сессию для бота
-    vk_session = vk_api.VkAppi(token=VK_TOKEN)
+    vk_session = vk_api.VkApi(token=VK_TOKEN)
     vk = vk_session.get_api()
     timestamp = int(time.time())
 
     while True:
         try:
             answer = get_api_answer(timestamp)
-            homework = check_response(answer)
-            message = parse_status(homework)
-            send_message(vk, message)
+            homeworks = check_response(answer)
+
+            if not homeworks:
+                send_message(vk, 'На данный момент новых работ нет.')
+            else:
+                for homeworks in homeworks:
+                    message = parse_status(homeworks)
+                    send_message(vk, message)
+
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
             logging.error(message)
