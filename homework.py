@@ -74,21 +74,34 @@ def get_api_answer(timestamp):
             timeout=REQUEST_TIMEOUT
         )
     except requests.RequestException as error:
+        logging.error('Эндпоинт %s недоступен: %s', ENDPOINT, error)
         raise Exception(f'Ошибка при запросе к {ENDPOINT}: {error}') from error
 
     if response.status_code == HTTPStatus.BAD_REQUEST:
+        logging.error(
+            'Эндпоинт %s вернул 400(неверный from_date): %s',
+            ENDPOINT, response.text
+        )
         raise Exception(
-            f'Ошибка 400: Неверный параметр запроса (from_date).'
+            f'Ошибка 400: Неверный параметр запроса (from_date). '
             f'Ответ API: {response.text}'
         )
     if response.status_code == HTTPStatus.UNAUTHORIZED:
+        logging.error(
+            'Эндпоинт %s вернул 401(неверный PRACTICUM_TOKEN): %s',
+            ENDPOINT, response.text
+        )
         raise Exception(
-            f'Ошибка 401: Неверный PRACTICUM_TOKEN'
+            f'Ошибка 401: Неверный PRACTICUM_TOKEN. '
             f'Ответ API: {response.text}'
         )
     if response.status_code != HTTPStatus.OK:
+        logging.error(
+            'Эндпоинт %s вернул неожиданный код %s: %s',
+            ENDPOINT, response.status_code, response.text,
+        )
         raise Exception(
-            f'Ошибка. Код {response.status_code}:'
+            f'Ошибка. Код {response.status_code}: '
             f'Ответ API: {response.text}'
         )
 
@@ -103,12 +116,22 @@ def get_api_answer(timestamp):
 def check_response(response):
     """Проверяет ответ API на соответствие документации."""
     if not isinstance(response, dict):
+        logging.error('Ответ API не является словарём: %r', response)
         raise TypeError('Ответ не является словарём.')
-    elif 'homeworks' not in response:
-        raise KeyError('В ответе отсутствует ключ "homeworks".')
+
+    for key in ('homeworks', 'current_date'):
+        if key not in response:
+            logging.error(
+                'В ответе API отсутствует ключ "%s": %r', key, response,
+            )
+            raise KeyError(f'В ответе отсутствует ключ "{key}".')
 
     homeworks = response['homeworks']
     if not isinstance(homeworks, list):
+        logging.error(
+            'Значение ключа "homeworks" должно быть списком: %r',
+            homeworks,
+        )
         raise TypeError('Значение ключа "homeworks" должно быть списком.')
     return homeworks
 
@@ -117,6 +140,15 @@ def parse_status(homework):
     """Извлекает информацию о статусе из ответа API."""
     homework_name = homework['homework_name']
     status = homework['status']
+
+    if status not in HOMEWORK_VERDICTS:
+        logging.error(
+            'Неизвестный статус работы "%s": %r', homework_name, status
+        )
+        raise KeyError(
+            f'Неизвестный статус работы "{homework_name}": {status}'
+        )
+
     verdict = HOMEWORK_VERDICTS[status]
     return f'Изменился статус проверки работы "{homework_name}". {verdict}'
 
@@ -126,6 +158,7 @@ def main():
     logging.basicConfig(
         level=logging.DEBUG,
         format='%(asctime)s - %(levelname)s - %(message)s',
+        handlers=[logging.StreamHandler(stream=sys.stdout)],
     )
 
     if not check_tokens():
@@ -139,21 +172,20 @@ def main():
         try:
             answer = get_api_answer(timestamp)
             homeworks = check_response(answer)
+            timestamp = answer.get('current_date', timestamp)
 
             if not homeworks:
-                send_message(vk, 'На данный момент новых работ нет.')
+                logging.debug('На данный момент новых работ нет.')
             else:
-                for homeworks in homeworks:
-                    message = parse_status(homeworks)
+                for homework in homeworks:
+                    message = parse_status(homework)
+                    logging.debug('Отправляю сообщение о статусе: %s', message)
                     send_message(vk, message)
 
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
             logging.error(message)
-            time.sleep(RETRY_PERIOD)
-            continue
 
-        timestamp = answer.get('current_date', timestamp)
         time.sleep(RETRY_PERIOD)
 
 
