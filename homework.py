@@ -1,6 +1,3 @@
-from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
-import io
-import json
 import logging
 import os
 import random
@@ -54,7 +51,16 @@ def check_tokens():
 
 
 def send_message(vk, message):
-    ...
+    """Отправляет сообщение в VK пользователю из VK_USER_ID."""
+    try:
+        vk.messages.send(
+            user_id=int(VK_USER_ID),
+            message=message,
+            random_id=random.randint(0, 100000)
+        )
+    except Exception as error:
+        logging.error('Не удалось отправить сообщение в VK: %s', error)
+        raise
 
 
 def get_api_answer(timestamp):
@@ -125,17 +131,16 @@ def main():
         sys.exit('Программа остановлена: не заданы переменные окружения.')
 
     # Создаем сессию для бота
-    vk_session = ...
-    vk = ...
+    vk_session = vk_api.VkAppi(token=VK_TOKEN)
+    vk = vk_session.get_api()
     timestamp = int(time.time())
-
-    ...
 
     while True:
         try:
             answer = get_api_answer(timestamp)
-            homeworks = check_response(answer)
-
+            homework = check_response(answer)
+            message = parse_status(homework)
+            send_message(vk, message)
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
             logging.error(message)
