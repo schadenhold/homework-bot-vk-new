@@ -1,11 +1,26 @@
-...
+from vk_api.bot_longpoll import VkBotLongPoll, VkBotEventType
+import io
+import json
+import logging
+import os
+import random
+import requests
+import sys
+import vk_api
+
+from dotenv import load_dotenv
 
 load_dotenv()
 
+REQUIRED_ENV_VARS = (
+    'PRACTICUM_TOKEN',
+    'VK_TOKEN',
+    'VK_USER_ID',
+)
 
-PRACTICUM_TOKEN = ...
-VK_TOKEN = ...
-VK_USER_ID = ...
+PRACTICUM_TOKEN = os.getenv('PRACTICUM_TOKEN')
+VK_TOKEN = os.getenv('VK_TOKEN')
+VK_USER_ID = os.getenv('VK_USER_ID')
 
 RETRY_PERIOD = 600
 ENDPOINT = 'https://practicum.yandex.ru/api/user_api/homework_statuses/'
@@ -20,11 +35,23 @@ HOMEWORK_VERDICTS = {
 
 
 def check_tokens():
-    ...
+    """Проверяет доступность переменных окружения.
+
+    Возвращает True, если все переменные заданы,
+    иначе логирует отсутствующие и возвращает False.
+    """
+    missing_token = [name for name in REQUIRED_ENV_VARS if not os.getenv(name)]
+    if missing_token:
+        logging.critical(
+            'Отсутствуют обязательные переменные окружения: %s'
+            .join(missing_token),
+        )
+        return False
+    return True
 
 
 def send_message(vk, message):
-    ...
+    
 
 
 def get_api_answer(timestamp):
@@ -44,7 +71,13 @@ def parse_status(homework):
 def main():
     """Основная логика работы бота."""
 
-    ...
+    logging.basicConfig(
+        level=logging.DEBUG,
+        format='%(asctime)s - %(levelname)s - %(message)s',
+    )
+
+    if not check_tokens():
+        sys.exit('Программа остановлена: не заданы переменные окружения.')
 
     # Создаем сессию для бота
     vk_session = ...
