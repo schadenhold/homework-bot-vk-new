@@ -9,6 +9,7 @@ import sys
 import vk_api
 
 from dotenv import load_dotenv
+from http import HTTPStatus
 from pprint import pprint
 
 load_dotenv()
@@ -26,6 +27,7 @@ VK_USER_ID = os.getenv('VK_USER_ID')
 RETRY_PERIOD = 600
 ENDPOINT = 'https://practicum.yandex.ru/api/user_api/homework_statuses/'
 HEADERS = {'Authorization': f'OAuth {PRACTICUM_TOKEN}'}
+REQUEST_TIMEOUT = 30
 
 
 HOMEWORK_VERDICTS = {
@@ -62,21 +64,45 @@ def get_api_answer(timestamp):
         homework_status = requests.get(
             ENDPOINT,
             headers=HEADERS,
-            params=timestamp
+            params=timestamp,
+            timeout=REQUEST_TIMEOUT
         )
         response = homework_status.json()
-        return response
-    except requests.RequestException as error:
+    except requests.RequestException:
         raise Exception(f'Ошибка при запросе к {ENDPOINT}')
-    except response.status_code != 200:
+
+    if response.status_code == HTTPStatus.BAD_REQUEST
         raise Exception(
-            f'{ENDPOINT} код {response.status_code}:'
-            f'{response.text}'
+            f'Ошибка 400: Неверный параметр запроса (from_date).'
+            f'Ответ API: {response.text}'
         )
+    elif response.status_code == HTTPStatus.UNAUTHORIZED
+        raise Exception(
+            f'Ошибка 401: Неверный PRACTICUM_TOKEN'
+            f'Ответ API: {response.text}'
+        )
+    elif response.status_code != 200:
+        raise Exception(
+            f'Ошибка. Код {response.status_code}:'
+            f'Ответ API: {response.text}'
+        )
+    else:
+        return response
 
 
 def check_response(response):
+    """Проверяет ответ API на соответствие документации."""
+    if not isinstance(response, dict):
+        raise TypeError('Ответ не является словарём.')
+    elif 'homeworks' not in response:
+        raise KeyError('В ответе отсутствует ключ "homeworks".')
     
+    homeworks = response['homeworks']
+
+    if not isinstance(homeworks, list):
+        raise TypeError('Значение ключа "homeworks" должно быть списком.')
+    
+    return homeworks
 
 
 def parse_status(homework):
@@ -106,11 +132,11 @@ def main():
     while True:
         try:
             answer = get_api_answer(timestamp)
-            ...
+            homeworks = check_response(answer)
 
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
-            logging.error('Сбой в работе программы: {error}')
+            logging.error(message)
             time.sleep(RETRY_PERIOD)
             continue
 
