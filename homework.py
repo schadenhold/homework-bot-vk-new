@@ -97,17 +97,19 @@ def check_response(response):
     elif 'homeworks' not in response:
         raise KeyError('В ответе отсутствует ключ "homeworks".')
     
-    homeworks = response['homeworks']
+    homework = response['homeworks']
 
-    if not isinstance(homeworks, list):
+    if not isinstance(homework, list):
         raise TypeError('Значение ключа "homeworks" должно быть списком.')
     
-    return homeworks
+    return homework
 
 
 def parse_status(homework):
-    ...
-
+    """Извлекает информацию о статусе из ответа API."""
+    homework_name = homework['homework_name']
+    status = homework['status']
+    verdict = HOMEWORK_VERDICTS[status]
     return f'Изменился статус проверки работы "{homework_name}". {verdict}'
 
 
