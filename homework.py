@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import random
@@ -53,8 +54,6 @@ def send_message(vk, message):
     Args:
         vk: Экземпляр VK API(результат vk_session.get_api()).
         message: Текст сообщения для отправки.
-    Raises:
-        Exception: Если отправка сообщения не удалась.
     """
     try:
         vk.messages.send(
@@ -62,10 +61,10 @@ def send_message(vk, message):
             message=message,
             random_id=random.randint(0, 100000),
         )
-        logger.debug('Сообщение отправлено в VK: %s', message)
-    except Exception as error:
-        logger.error('Не удалось отправить сообщение в VK: %s', error)
-        raise
+    except requests.RequestException as error:
+        logger.error(f'Не удалось отправить сообщение в VK: {error}')
+    else:
+        logger.debug(f'Сообщение отправлено в VK: {message}')
 
 
 def get_api_answer(timestamp):
@@ -79,49 +78,23 @@ def get_api_answer(timestamp):
         не является валидным JSON.
     """
     params = {'from_date': timestamp}
-    try:
-        response = requests.get(
-            ENDPOINT,
-            headers=HEADERS,
-            params=params,
-            timeout=REQUEST_TIMEOUT
-        )
-    except requests.RequestException as error:
-        logger.error('Эндпоинт %s недоступен: %s', ENDPOINT, error)
-        raise Exception(f'Ошибка при запросе к {ENDPOINT}: {error}') from error
+    response = requests.get(
+        ENDPOINT,
+        headers=HEADERS,
+        params=params,
+        timeout=REQUEST_TIMEOUT
+    )
 
-    if response.status_code == HTTPStatus.BAD_REQUEST:
-        logger.error(
-            'Эндпоинт %s вернул 400(неверный from_date): %s',
-            ENDPOINT, response.text
-        )
-        raise Exception(
-            f'Ошибка 400: Неверный параметр запроса (from_date). '
-            f'Ответ API: {response.text}'
-        )
-    if response.status_code == HTTPStatus.UNAUTHORIZED:
-        logger.error(
-            'Эндпоинт %s вернул 401(неверный PRACTICUM_TOKEN): %s',
-            ENDPOINT, response.text
-        )
-        raise Exception(
-            f'Ошибка 401: Неверный PRACTICUM_TOKEN. '
-            f'Ответ API: {response.text}'
-        )
     if response.status_code != HTTPStatus.OK:
-        logger.error(
-            'Эндпоинт %s вернул неожиданный код %s: %s',
-            ENDPOINT, response.status_code, response.text,
-        )
-        raise Exception(
+        raise requests.HTTPError(
             f'Ошибка. Код {response.status_code}: '
             f'Ответ API: {response.text}'
         )
 
     try:
         return response.json()
-    except ValueError as error:
-        raise Exception(
+    except json.JSONDecodeError as error:
+        raise ValueError(
             f'Ответ API не является JSON: {response.text}'
         ) from error
 
@@ -137,21 +110,20 @@ def check_response(response):
         KeyError: Если в ответе нет ключей homeworks или current_date.
     """
     if not isinstance(response, dict):
-        logger.error('Ответ API не является словарём: %r', response)
+        logger.error(f'Ответ API не является словарём: {response!r}')
         raise TypeError('Ответ не является словарём.')
 
     for key in ('homeworks', 'current_date'):
         if key not in response:
             logger.error(
-                'В ответе API отсутствует ключ "%s": %r', key, response,
+                f'В ответе API отсутствует ключ "{key}": {response!r}'
             )
             raise KeyError(f'В ответе отсутствует ключ "{key}".')
 
     homeworks = response['homeworks']
     if not isinstance(homeworks, list):
         logger.error(
-            'Значение ключа "homeworks" должно быть списком: %r',
-            homeworks,
+            f'Значение ключа "homeworks" должно быть списком: {homeworks!r}'
         )
         raise TypeError('Значение ключа "homeworks" должно быть списком.')
     return homeworks
@@ -170,8 +142,7 @@ def parse_status(homework):
     for key in ('homework_name', 'status'):
         if key not in homework:
             logger.error(
-                'В работе отсутствует ключ "%s". Элемент: %r',
-                key, homework,
+                f'В работе отсутствует ключ "{key}". Элемент: {homework!r}'
             )
             raise KeyError(f'В работе отсутствует ключ "{key}".')
 
@@ -180,7 +151,7 @@ def parse_status(homework):
 
     if status not in HOMEWORK_VERDICTS:
         logger.error(
-            'Неизвестный статус работы "%s": %r', homework_name, status
+            f'Неизвестный статус работы "{homework_name}": {status!r}'
         )
         raise KeyError(
             f'Неизвестный статус работы "{homework_name}": {status}'
@@ -216,9 +187,13 @@ def main():
             else:
                 for homework in homeworks:
                     message = parse_status(homework)
-                    logger.debug('Отправляю сообщение о статусе: %s', message)
+                    logger.debug(f'Отправляю сообщение о статусе: {message}')
                     send_message(vk, message)
 
+        except requests.HTTPError as error:
+            logger.error(f'API вернул ошибку: {error}')
+        except requests.RequestException as error:
+            logger.error(f'Сетевая ошибка: {error}')
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
             logger.error(message)
