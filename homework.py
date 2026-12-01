@@ -33,12 +33,10 @@ def check_tokens():
     Returns:
         True, если все переменные заданы, иначе False.
     """
-    tokens = {
-        'PRACTICUM_TOKEN': PRACTICUM_TOKEN,
-        'VK_TOKEN': VK_TOKEN,
-        'VK_USER_ID': VK_USER_ID,
-    }
-    missing_token = [name for name, value in tokens.items() if not value]
+    required_tokens = ('PRACTICUM_TOKEN', 'VK_TOKEN', 'VK_USER_ID')
+    missing_token = [
+        name for name in required_tokens if not globals().get(name)
+    ]
     if missing_token:
         logging.critical(
             'Отсутствуют обязательные переменные окружения: %s',
