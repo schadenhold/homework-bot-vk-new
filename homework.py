@@ -9,6 +9,7 @@ from http import HTTPStatus
 import requests
 import vk_api
 from dotenv import load_dotenv
+from vk_api.exceptions import ApiError
 
 load_dotenv()
 
@@ -55,16 +56,12 @@ def send_message(vk, message):
         vk: Экземпляр VK API(результат vk_session.get_api()).
         message: Текст сообщения для отправки.
     """
-    try:
-        vk.messages.send(
-            user_id=int(VK_USER_ID),
-            message=message,
-            random_id=random.randint(0, 100000),
-        )
-    except requests.RequestException as error:
-        logger.error(f'Не удалось отправить сообщение в VK: {error}')
-    else:
-        logger.debug(f'Сообщение отправлено в VK: {message}')
+    vk.messages.send(
+        user_id=int(VK_USER_ID),
+        message=message,
+        random_id=random.randint(0, 100000),
+    )
+    logger.debug(f'Сообщение отправлено в VK: {message}')
 
 
 def get_api_answer(timestamp):
@@ -78,12 +75,18 @@ def get_api_answer(timestamp):
         не является валидным JSON.
     """
     params = {'from_date': timestamp}
-    response = requests.get(
-        ENDPOINT,
-        headers=HEADERS,
-        params=params,
-        timeout=REQUEST_TIMEOUT
-    )
+    try:
+        response = requests.get(
+            ENDPOINT,
+            headers=HEADERS,
+            params=params,
+            timeout=REQUEST_TIMEOUT
+        )
+    except requests.RequestException as error:
+        logger.error(f'Ошибка при запросе к {ENDPOINT}: {error}')
+        raise RuntimeError(
+            f'Не удалось получить ответ от {ENDPOINT}: {error}'
+        ) from error
 
     if response.status_code != HTTPStatus.OK:
         raise requests.HTTPError(
@@ -189,11 +192,10 @@ def main():
                     message = parse_status(homework)
                     logger.debug(f'Отправляю сообщение о статусе: {message}')
                     send_message(vk, message)
-
+        except ApiError as error:
+            logger.error(f'Ошибка VK API: {error}')
         except requests.HTTPError as error:
             logger.error(f'API вернул ошибку: {error}')
-        except requests.RequestException as error:
-            logger.error(f'Сетевая ошибка: {error}')
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
             logger.error(message)
