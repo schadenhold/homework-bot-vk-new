@@ -116,12 +116,11 @@ def check_response(response):
         logger.error(f'Ответ API не является словарём: {response!r}')
         raise TypeError('Ответ не является словарём.')
 
-    for key in ('homeworks', 'current_date'):
-        if key not in response:
-            logger.error(
-                f'В ответе API отсутствует ключ "{key}": {response!r}'
-            )
-            raise KeyError(f'В ответе отсутствует ключ "{key}".')
+    if 'homeworks' not in response:
+        logger.error(
+            f'В ответе API отсутствует ключ "homeworks": {response!r}'
+        )
+        raise KeyError(f'В ответе отсутствует ключ "{homeworks}".')
 
     homeworks = response['homeworks']
     if not isinstance(homeworks, list):
@@ -129,6 +128,14 @@ def check_response(response):
             f'Значение ключа "homeworks" должно быть списком: {homeworks!r}'
         )
         raise TypeError('Значение ключа "homeworks" должно быть списком.')
+
+    current_date = response.get('current_date')
+    if not isinstance(current_date, int):
+        logger.error(
+            f'Значение ключа "current_date" должно быть целым числом: '
+            f'{current_date!r}'
+        )
+
     return homeworks
 
 
