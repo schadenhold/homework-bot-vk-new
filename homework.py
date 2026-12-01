@@ -120,7 +120,7 @@ def check_response(response):
         logger.error(
             f'В ответе API отсутствует ключ "homeworks": {response!r}'
         )
-        raise KeyError(f'В ответе отсутствует ключ "{homeworks}".')
+        raise KeyError('В ответе отсутствует ключ "homeworks".')
 
     homeworks = response['homeworks']
     if not isinstance(homeworks, list):
@@ -195,10 +195,10 @@ def main():
             if not homeworks:
                 logger.debug('На данный момент новых работ нет.')
             else:
-                for homework in homeworks:
-                    message = parse_status(homework)
-                    logger.debug(f'Отправляю сообщение о статусе: {message}')
-                    send_message(vk, message)
+                homework = homeworks[-1]
+                message = parse_status(homework)
+                logger.debug(f'Отправляю сообщение о статусе: {message}')
+                send_message(vk, message)
         except ApiError as error:
             logger.error(f'Ошибка VK API: {error}')
         except requests.HTTPError as error:
@@ -206,8 +206,8 @@ def main():
         except Exception as error:
             message = f'Сбой в работе программы: {error}'
             logger.error(message)
-
-        time.sleep(RETRY_PERIOD)
+        finally:
+            time.sleep(RETRY_PERIOD)
 
 
 if __name__ == '__main__':
