@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import random
@@ -92,12 +91,7 @@ def get_api_answer(timestamp):
             f'Ответ API: {response.text}'
         )
 
-    try:
-        return response.json()
-    except json.JSONDecodeError as error:
-        raise ValueError(
-            f'Ответ API не является JSON: {response.text}'
-        ) from error
+    return response.json()
 
 
 def check_response(response):
