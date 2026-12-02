@@ -9,7 +9,6 @@ from http import HTTPStatus
 import requests
 import vk_api
 from dotenv import load_dotenv
-from vk_api.exceptions import ApiError
 
 load_dotenv()
 
@@ -83,7 +82,6 @@ def get_api_answer(timestamp):
             timeout=REQUEST_TIMEOUT
         )
     except requests.RequestException as error:
-        logger.error(f'Ошибка при запросе к {ENDPOINT}: {error}')
         raise RuntimeError(
             f'Не удалось получить ответ от {ENDPOINT}: {error}'
         ) from error
@@ -113,20 +111,13 @@ def check_response(response):
         KeyError: Если в ответе нет ключей homeworks или current_date.
     """
     if not isinstance(response, dict):
-        logger.error(f'Ответ API не является словарём: {response!r}')
         raise TypeError('Ответ не является словарём.')
 
     if 'homeworks' not in response:
-        logger.error(
-            f'В ответе API отсутствует ключ "homeworks": {response!r}'
-        )
         raise KeyError('В ответе отсутствует ключ "homeworks".')
 
     homeworks = response['homeworks']
     if not isinstance(homeworks, list):
-        logger.error(
-            f'Значение ключа "homeworks" должно быть списком: {homeworks!r}'
-        )
         raise TypeError('Значение ключа "homeworks" должно быть списком.')
 
     current_date = response.get('current_date')
@@ -151,18 +142,12 @@ def parse_status(homework):
     """
     for key in ('homework_name', 'status'):
         if key not in homework:
-            logger.error(
-                f'В работе отсутствует ключ "{key}". Элемент: {homework!r}'
-            )
             raise KeyError(f'В работе отсутствует ключ "{key}".')
 
     homework_name = homework['homework_name']
     status = homework['status']
 
     if status not in HOMEWORK_VERDICTS:
-        logger.error(
-            f'Неизвестный статус работы "{homework_name}": {status!r}'
-        )
         raise KeyError(
             f'Неизвестный статус работы "{homework_name}": {status}'
         )
@@ -185,6 +170,7 @@ def main():
     vk_session = vk_api.VkApi(token=VK_TOKEN)
     vk = vk_session.get_api()
     timestamp = int(time.time())
+    last_error = None
 
     while True:
         try:
@@ -199,13 +185,24 @@ def main():
                 message = parse_status(homework)
                 logger.debug(f'Отправляю сообщение о статусе: {message}')
                 send_message(vk, message)
-        except ApiError as error:
-            logger.error(f'Ошибка VK API: {error}')
-        except requests.HTTPError as error:
-            logger.error(f'API вернул ошибку: {error}')
+
+            last_error = None
+
         except Exception as error:
-            message = f'Сбой в работе программы: {error}'
+            new_error = type(error).__name__
+            error_message = f'Сбой в работе программы: {error}'
             logger.error(message)
+
+            if last_error != new_error:
+                try:
+                    send_message(vk, error_message)
+                except Exception as error:
+                    logger.error(
+                        f'Не удалось отправить сообщение об ошибке в VK: '
+                        f'{error}'
+                    )
+                last_error = new_error
+
         finally:
             time.sleep(RETRY_PERIOD)
 
