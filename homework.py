@@ -9,6 +9,7 @@ from http import HTTPStatus
 import requests
 import vk_api
 from dotenv import load_dotenv
+from vk_api.exceptions import ApiError
 
 load_dotenv()
 
@@ -30,6 +31,22 @@ HOMEWORK_VERDICTS = {
     'reviewing': 'Работа взята на проверку ревьюером.',
     'rejected': 'Работа проверена: у ревьюера есть замечания.'
 }
+
+
+class CurrentDateException(Exception):
+    """Предупреждение об ошибке в current_date."""
+
+
+def notify_error(vk, error, last_error):
+    """Отправляет ошибку в VK, если её тип отличается от предыдущей.
+
+    Возвращает тип ошибки, который нужно запомнить как последний.
+    """
+    error_type = type(error).__name__
+    if error_type != last_error:
+        send_message(vk, f'Сбой в работе программы: {error}')
+        return error_type
+    return last_error
 
 
 def check_tokens():
@@ -119,7 +136,7 @@ def check_response(response):
 
     current_date = response.get('current_date')
     if not isinstance(current_date, int):
-        logger.error(
+        raise CurrentDateException(
             f'Значение ключа "current_date" должно быть целым числом: '
             f'{current_date!r}'
         )
@@ -185,20 +202,17 @@ def main():
 
             last_error = None
 
+        except CurrentDateException as error:
+            logger.error(error)
+        except (KeyError, TypeError, ValueError) as error:
+            logger.error(f'Некорректные данные: {error}')
+            last_error = notify_error(vk, error, last_error)
+        except (requests.HTTPError, RuntimeError) as error:
+            logger.error(f'Ошибка API: {error}')
+            last_error = notify_error(vk, error, last_error)
         except Exception as error:
-            new_error = type(error).__name__
-            error_message = f'Сбой в работе программы: {error}'
-            logger.error(message)
-
-            if last_error != new_error:
-                try:
-                    send_message(vk, error_message)
-                except Exception as error:
-                    logger.error(
-                        f'Не удалось отправить сообщение об ошибке в VK: '
-                        f'{error}'
-                    )
-                last_error = new_error
+            logger.error(f'Сбой в работе программы: {error}')
+            last_error = notify_error(vk, error, last_error)
 
         finally:
             time.sleep(RETRY_PERIOD)
