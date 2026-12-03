@@ -44,7 +44,13 @@ def notify_error(vk, error, last_error):
     """
     error_type = type(error).__name__
     if error_type != last_error:
-        send_message(vk, f'Сбой в работе программы: {error}')
+        try:
+            send_message(vk, f'Сбой в работе программы: {error}')
+        except ApiError as send_error:
+            logger.error(
+                f'Не удалось отправить сообщение об ошибке в VK: '
+                f'{send_error}'
+            )
         return error_type
     return last_error
 
@@ -71,6 +77,8 @@ def send_message(vk, message):
     Args:
         vk: Экземпляр VK API(результат vk_session.get_api()).
         message: Текст сообщения для отправки.
+    Raises:
+        ApiError: Если VK API вернул ошибку при отправке.
     """
     vk.messages.send(
         user_id=int(VK_USER_ID),
@@ -87,8 +95,9 @@ def get_api_answer(timestamp):
     Returns:
         Ответ API, приведённый из JSON к типам данным Python.
     Raises:
-        Exception: Если запрос не удался, код ответа не 200 или ответ
-        не является валидным JSON.
+        RuntimeError: Если запрос не удался по сети.
+        requests.HTTPError: Если код ответа не 200.
+        ValueError: Если ответ API не является валидным JSON.
     """
     params = {'from_date': timestamp}
     try:
@@ -204,6 +213,9 @@ def main():
 
         except CurrentDateException as error:
             logger.error(error)
+        except ApiError as error:
+            logger.error(f'Ошибка VK API: {error}')
+            last_error = notify_error(vk, error, last_error)
         except (KeyError, TypeError, ValueError) as error:
             logger.error(f'Некорректные данные: {error}')
             last_error = notify_error(vk, error, last_error)
