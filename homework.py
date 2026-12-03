@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import random
@@ -80,18 +81,20 @@ def get_api_answer(timestamp):
             params=params,
             timeout=REQUEST_TIMEOUT
         )
+        if response.status_code != HTTPStatus.OK:
+            raise requests.HTTPError(
+                f'Ошибка. Код {response.status_code}: '
+                f'Ответ API: {response.text}'
+            )
+        return response.json()
     except requests.RequestException as error:
         raise RuntimeError(
             f'Не удалось получить ответ от {ENDPOINT}: {error}'
         ) from error
-
-    if response.status_code != HTTPStatus.OK:
-        raise requests.HTTPError(
-            f'Ошибка. Код {response.status_code}: '
-            f'Ответ API: {response.text}'
-        )
-
-    return response.json()
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            f'Ответ API не является JSON: {response.text}'
+        ) from error
 
 
 def check_response(response):
