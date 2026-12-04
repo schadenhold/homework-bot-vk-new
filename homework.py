@@ -33,7 +33,7 @@ HOMEWORK_VERDICTS = {
 }
 
 
-class CurrentDateException(Exception):
+class CurrentDateError(Exception):
     """Предупреждение об ошибке в current_date."""
 
 
@@ -145,7 +145,7 @@ def check_response(response):
 
     current_date = response.get('current_date')
     if not isinstance(current_date, int):
-        raise CurrentDateException(
+        raise CurrentDateError(
             f'Значение ключа "current_date" должно быть целым числом: '
             f'{current_date!r}'
         )
@@ -211,7 +211,7 @@ def main():
 
             last_error = None
 
-        except CurrentDateException as error:
+        except CurrentDateError as error:
             logger.error(error)
         except ApiError as error:
             logger.error(f'Ошибка VK API: {error}')
