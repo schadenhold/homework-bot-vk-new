@@ -79,7 +79,7 @@ def send_message(vk, message):
         vk: Экземпляр VK API(результат vk_session.get_api()).
         message: Текст сообщения для отправки.
     Raises:
-        ApiError: Если VK API вернул ошибку при отправке.
+        VkApiError: Если VK API вернул ошибку при отправке.
     """
     vk.messages.send(
         user_id=int(VK_USER_ID),
@@ -214,15 +214,6 @@ def main():
 
         except CurrentDateError as error:
             logger.error(error)
-        except VkApiError as error:
-            logger.error(f'Ошибка VK API: {error}')
-            last_error = notify_error(vk, error, last_error)
-        except (KeyError, TypeError, ValueError) as error:
-            logger.error(f'Некорректные данные: {error}')
-            last_error = notify_error(vk, error, last_error)
-        except (requests.HTTPError, RuntimeError) as error:
-            logger.error(f'Ошибка API: {error}')
-            last_error = notify_error(vk, error, last_error)
         except Exception as error:
             logger.error(f'Сбой в работе программы: {error}')
             last_error = notify_error(vk, error, last_error)
