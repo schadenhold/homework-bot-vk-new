@@ -9,7 +9,7 @@ from http import HTTPStatus
 import requests
 import vk_api
 from dotenv import load_dotenv
-from vk_api.exceptions import ApiError
+from vk_api.exceptions import VkApiError
 
 load_dotenv()
 
@@ -40,18 +40,19 @@ class CurrentDateError(Exception):
 def notify_error(vk, error, last_error):
     """Отправляет ошибку в VK, если её тип отличается от предыдущей.
 
-    Возвращает тип ошибки, который нужно запомнить как последний.
+    Возвращает идентификатор ошибки(тип и сообщение), который нужно 
+    запомнить как последний.
     """
-    error_type = type(error).__name__
-    if error_type != last_error:
+    error_id = (type(error).__name__, str(error))
+    if error_id != last_error:
         try:
             send_message(vk, f'Сбой в работе программы: {error}')
-        except ApiError as send_error:
+        except VkApiError as send_error:
             logger.error(
                 f'Не удалось отправить сообщение об ошибке в VK: '
                 f'{send_error}'
             )
-        return error_type
+        return error_id
     return last_error
 
 
@@ -213,7 +214,7 @@ def main():
 
         except CurrentDateError as error:
             logger.error(error)
-        except ApiError as error:
+        except VkApiError as error:
             logger.error(f'Ошибка VK API: {error}')
             last_error = notify_error(vk, error, last_error)
         except (KeyError, TypeError, ValueError) as error:
